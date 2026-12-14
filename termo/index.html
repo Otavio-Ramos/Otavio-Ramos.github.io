@@ -2,6 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Termo • Termodinâmica</title>
 <meta name="description" content="Estude termodinâmica com simulações, questões do IFRN resolvidas e videoaulas selecionadas.">
 <script>try{if(localStorage.termoTheme==='light')document.documentElement.dataset.theme='light'}catch{}</script>
@@ -33,9 +34,8 @@ aside .side a{font-size:1rem}
 .orig,footer{display:flex;flex-wrap:wrap;gap:12px 24px;color:var(--muted);font-size:.9rem}
 .orig{margin:8px 0 18px}.fig{display:block;max-width:100%;max-height:280px;margin:14px auto 20px;border-radius:10px;background:white;padding:7px}.fig0,.fig2{width:min(100%,435px);max-height:none}.crop{overflow:auto;margin-bottom:18px}.crop img{width:100%;min-width:620px;border-radius:10px}
 footer button{margin-left:auto}
-.cloudline{display:flex;justify-content:flex-end;font-size:.86rem;color:var(--muted);height:0;position:relative;top:20px}
-.cloudline .ic{width:18px}.cloudline button{height:32px;transform:translateY(-50%);gap:7px}
-@media(max-width:800px){.cloudline{height:34px}.cloudline button{height:38px}footer button{margin:0}.orig{gap:15px}}
+#connection:not(:empty){color:var(--muted);font-size:.88rem;padding-top:16px}
+@media(max-width:800px){footer button{margin:0}.orig{gap:15px}}
 .review .sheet{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin:18px 0}
 .review .sheet h3{font-size:1.13rem;display:flex;gap:10px;align-items:center;margin:0;padding:16px 20px;letter-spacing:-.025em}
 .review .sheet h3 .ic{color:var(--hi)}
@@ -63,7 +63,7 @@ footer button{margin-left:auto}
 <div class="headline"><div class="kicker"><i></i>Física <span>/</span> 4º bimestre</div>
 <h1>Termodinâmica<span>.</span></h1>
 <div id="caption">Temperatura, dilatação térmica e o comportamento dos gases.</div></div></div></section>
-<div class="wrap cloudline"><button id="sync"></button></div><main class="wrap" id="main"></main>
+<div id="connection" class="wrap" role="status"></div><main class="wrap" id="main"></main>
 <footer class="wrap"><a href="lista.pdf" target="_blank" rel="noopener">Lista original · PDF</a><a href="slides.pdf" target="_blank" rel="noopener">Slides originais · PDF</a><button id="sources">Materiais de referência</button></footer>
 <dialog><button class="close" aria-label="Fechar">×</button><h2>Materiais de referência</h2>
 <p>O conteúdo segue os 41 slides de <b>04 Termodinâmica.pdf</b>, do professor Jedson Fernandes de Amorim, e as quatro questões de <b>Lista termodinamica.pdf</b>, do IFRN, Campus Nova Cruz. A folha traz “Hidrostática” no cabeçalho.</p>
@@ -139,7 +139,6 @@ const qs=[
 </script><script>const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)]
 const paths={
 bolt:'M14 2L4 14H11L10 22L20 10H13Z',
-cloud:'M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.7 1.5A4.2 4.2 0 0 1 18 19Z',
 book:'M12 6Q8 3 2 5V20Q8 18 12 21Q16 18 22 20V5Q16 3 12 6V21',
 list:'M9 5H5V21H19V5H15 M9 3H15V7H9Z M8 12L10 14L15 10 M8 17H16',
 play:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M10 8L16 12L10 16Z',
@@ -343,9 +342,12 @@ function render(){
 $('#books').innerHTML=['13-1-temperature','13-2-thermal-expansion-of-solids-and-liquids','13-3-the-ideal-gas-law','14-1-heat','14-2-temperature-change-and-heat-capacity'].map((u,i)=>'<a target="_blank" rel="noopener" href="https://openstax.org/books/college-physics-2e/pages/'+u+'">'+['13.1 Temperatura','13.2 Dilatação','13.3 Gases ideais','14.1 Calor','14.2 Capacidade térmica'][i]+'</a>').join('')
 $('#sources').onclick=()=>$('dialog').showModal();$('.close').onclick=()=>$('dialog').close()
 window.onhashchange=render;render()
-</script><script>const cloudOrigin='https://termo-fisica-nc-3v.lissometide3.chatgpt.site',remote=location.origin===cloudOrigin,syncButton=$('#sync')
-let progress={},busy=false,queued=false,dirty=false
-function statusLabel(txt){syncButton.innerHTML=icon('cloud')+txt}
+</script><script>const cloudOrigin='https://termo-fisica-nc-3v.lissometide3.chatgpt.site'
+const pagesOrigin='https://otavio-ramos.github.io'
+const onPages=location.origin===pagesOrigin
+const privateSite=location.origin===cloudOrigin
+let progress={},busy=false,queued=false,dirty=false,leaving=false
+function notice(msg=''){$('#connection').textContent=msg}
 function latest(a,b){
  let out={...a}
  for(let [key,val] of Object.entries(b)){
@@ -371,44 +373,112 @@ function refreshProgress(){
 }
 function recordProgress(k,v){
  progress[k]=[Math.max(Date.now(),(progress[k]?.[0]||0)+1),v]
- dirty=true;refreshProgress();if(remote)sync()
-}
-async function sync(){
- if(busy){queued=true;return}
- busy=true;statusLabel('Sincronizando…')
- try{
- const cfg=dirty?{method:'POST',headers:{'Content-Type':'application/json','X-Termo':'save'},body:JSON.stringify(progress),keepalive:true}:{}
- const res=await fetch('/progress',{...cfg,cache:'no-store',signal:AbortSignal.timeout(12000)})
- if(!res.ok)throw Error()
- const state=await res.json()
- progress=latest(progress,state)
+ dirty=true
  refreshProgress()
- dirty=Object.keys(progress).some(k=>JSON.stringify(progress[k])!==JSON.stringify(state[k]))
- if(dirty)queued=true
- statusLabel('Sincronizado')
- }catch{statusLabel('Tentar sincronizar')}finally{busy=false;if(queued){queued=false;sync()}}
+ sync()
 }
-try{progress=latest({},JSON.parse(localStorage.termoChanges||'{}'))}catch{}
-done.forEach(i=>progress[i]??=[1,true])
-if(remote){
+function section(s){
+ return /^[a-z0-9-]+(?:\/[a-z0-9-]+)?$/i.test(s||'')?s:'conteudo'
+}
+// An authenticated top-level visit also works with third-party cookies disabled.
+// The progress travels only in the fragment, which is removed immediately.
+function openPrivate(path,retry=false){
+ leaving=true
+ const url=new URL('/',cloudOrigin)
+ if(!retry)url.searchParams.set('from','termo')
+ url.searchParams.set('section',section(path))
+ url.hash=new URLSearchParams({import:JSON.stringify(progress),section:section(path)})
+ location.replace(url.href)
+}
+function resume(){
+ const query=new URLSearchParams(location.search)
  const source=new URLSearchParams(location.hash.slice(1))
- if(source.has('import')){
-  try{progress=latest(progress,JSON.parse(source.get('import')))}catch{}
-  const path=source.get('section')||'conteudo'
-  history.replaceState(null,'','#'+encodeURI(path.replace(/[^a-z0-9/-]/g,'')));render()
+ if(onPages&&query.get('resume')==='1'){
+  openPrivate(location.hash.slice(1),true)
+  return
+ }
+ if(privateSite){
+  const path=section(source.get('section')||query.get('section'))
+  if(query.get('from')==='termo'&&!source.has('import')){
+   // A sign-in redirect may discard the fragment. Recover once from the same browser.
+   leaving=true
+   location.replace(pagesOrigin+'/termo/?resume=1#'+path)
+   return
+  }
+  if(source.has('import')||query.has('section')){
+   try{progress=latest(progress,JSON.parse(source.get('import')||'{}'))}catch{}
+   history.replaceState(null,'',location.pathname+'#'+path)
+   render()
+  }
  }
  dirty=Object.keys(progress).length>0
- syncButton.onclick=sync;syncButton.title='Sincronizar agora o tema e os tópicos estudados'
- sync();window.addEventListener('online',sync)
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
- setInterval(()=>{if(!document.hidden)sync()},60000)
-}else{
- statusLabel('Abrir modo sincronizado')
- syncButton.title='Levar os tópicos marcados para o modo privado com login do ChatGPT'
- syncButton.onclick=()=>{const params=new URLSearchParams({import:JSON.stringify(progress),section:location.hash.slice(1)});location.assign(cloudOrigin+'/#'+params)}
+ refreshProgress()
+ sync()
 }
-window.addEventListener('storage',e=>{if(e.key==='termoChanges'&&e.newValue){const next=latest(progress,JSON.parse(e.newValue));if(JSON.stringify(next)!==JSON.stringify(progress)){progress=next;refreshProgress()}}})
-
+async function sync(){
+ if(leaving||(!onPages&&!privateSite))return
+ if(busy){queued=true;return}
+ if(!navigator.onLine){notice('Sem conexão. A sincronização será retomada automaticamente.');return}
+ busy=true
+ const ctrl=new AbortController()
+ const timer=setTimeout(()=>ctrl.abort(),12000)
+ try{
+  const cfg={credentials:'include',cache:'no-store',redirect:'manual',signal:ctrl.signal}
+  if(dirty){
+   cfg.method='POST'
+   cfg.keepalive=true
+   cfg.body=JSON.stringify(progress)
+   // A simple POST on Pages is authorized only for the exact GitHub origin.
+   if(!onPages)cfg.headers={'Content-Type':'application/json','X-Termo':'save'}
+  }
+  const res=await fetch(cloudOrigin+'/progress',cfg)
+  if(res.type==='opaqueredirect'||[401,403].includes(res.status)||res.ok&&!res.headers.get('content-type')?.includes('application/json')){
+   if(onPages)return openPrivate(location.hash.slice(1))
+   if(!sessionStorage.termoReauth){
+    sessionStorage.termoReauth='1'
+    leaving=true
+    location.reload()
+    return
+   }
+   throw Error('session')
+  }
+  if(!res.ok)throw Error('retry')
+  const state=await res.json()
+  progress=latest(progress,state)
+  refreshProgress()
+  dirty=Object.keys(progress).some(k=>JSON.stringify(progress[k])!==JSON.stringify(state[k]))
+  if(dirty)queued=true
+  notice()
+  try{sessionStorage.removeItem('termoReauth')}catch{}
+ }catch(error){
+  if(onPages&&navigator.onLine&&error.name==='TypeError')return openPrivate(location.hash.slice(1))
+  notice('Sincronização pendente. O site tentará novamente em breve.')
+ }finally{
+  clearTimeout(timer)
+  busy=false
+  if(queued){queued=false;sync()}
+ }
+}
+try{progress=latest({},JSON.parse(localStorage.termoChanges||'{}'))}catch{}
+if(Array.isArray(done))for(const i of done)if(Number.isInteger(i)&&i>=0&&i<topics.length)progress[i]??=[1,true]
+try{if(['dark','light'].includes(localStorage.termoTheme))progress.theme??=[1,localStorage.termoTheme]}catch{}
+window.addEventListener('storage',e=>{
+ if(e.key!=='termoChanges'||!e.newValue)return
+ try{
+  const next=latest(progress,JSON.parse(e.newValue))
+  if(JSON.stringify(next)!==JSON.stringify(progress)){
+   progress=next
+   dirty=true
+   refreshProgress()
+   sync()
+  }
+ }catch{}
+})
+window.addEventListener('online',sync)
+window.addEventListener('pageshow',e=>{if(e.persisted){leaving=false;sync()}})
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()})
+setInterval(()=>{if(!document.hidden)sync()},30000)
+resume()
 </script></body></html>
 
 <!-- Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
